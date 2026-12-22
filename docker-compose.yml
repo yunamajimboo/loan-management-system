@@ -1,0 +1,7 @@
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: loan, POSTGRES_PASSWORD: loan, POSTGRES_DB: loan }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+volumes: { db: {} }
