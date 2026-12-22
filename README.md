@@ -78,7 +78,7 @@ The test database is wiped on every run.
 ## Before using it for real
 
 - There is no email address confirmation, password reset or two-step sign-in yet. Add two-step sign-in for administrators before real payouts.
-- Put the app behind a proxy or host that limits requests per visitor. The app limits sign-in attempts per account, but not new registrations.
+- Put the app behind a proxy or host that limits requests per visitor. The app limits sign-in attempts per account and new accounts per hour, but not requests in general.
 - Give the app a database account that does not own the tables, so it cannot switch off the audit trail's protection.
 - Email needs `SMTP_URL`. SMS needs a gateway, which is not connected.
 - Use HTTPS, set `APP_URL` to the `https://` address, and back up both the database and `DATA_ENCRYPTION_KEY`.

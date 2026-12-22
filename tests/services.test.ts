@@ -19,6 +19,7 @@ beforeAll(async () => {
 });
 let run = 0;
 beforeEach(async () => {
+  await pool().query("UPDATE users SET created_at = now() - interval '2 hours'"); // stay under the hourly limit
   run++;
   const mk = async (n: string): Promise<Actor> => {
     const email = `${n}${run}@example.com`;
@@ -68,6 +69,10 @@ describe("accounts", () => {
   it("holds the limit when many guesses arrive at once", async () => {
     const r = await Promise.allSettled(Array.from({ length: 12 }, () => signIn(ben.email, "wrong")));
     expect(r.filter((x) => x.status === "rejected" && x.reason.message.includes("incorrect")).length).toBeLessThanOrEqual(5);
+  });
+  it("limits how many accounts can be created in an hour", async () => {
+    await pool().query("INSERT INTO users (email, password_hash, role) SELECT 'bulk'||g||'@example.com', 'x', 'borrower' FROM generate_series(1,30) g");
+    await expect(registerBorrower({ email: "late@example.com", fullName: "Late", mobile: "09000000000", password: PASSWORD })).rejects.toThrow("Too many new accounts");
   });
   it("ends sessions when an account is disabled", async () => {
     const { token } = await signIn(ana.email, PASSWORD);

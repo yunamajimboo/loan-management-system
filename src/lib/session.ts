@@ -1,5 +1,5 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { actorForToken, SESSION_HOURS, type Actor } from "../services/accounts";
@@ -24,9 +24,11 @@ export async function requireRole(role?: Actor["role"]): Promise<Actor> {
 export const homeFor = (role: Actor["role"]) => (role === "admin" ? "/admin" : "/my");
 
 export async function setSessionCookie(token: string) {
+  // Behind a tunnel or proxy the visitor may be on https although APP_URL is a local address.
+  const https = (await headers()).get("x-forwarded-proto")?.startsWith("https") || process.env.APP_URL?.startsWith("https://");
   (await cookies()).set(COOKIE, token, {
     httpOnly: true, sameSite: "lax", path: "/", maxAge: SESSION_HOURS.borrower * 3600,
-    secure: process.env.APP_URL?.startsWith("https://") ?? process.env.NODE_ENV === "production",
+    secure: Boolean(https),
   });
 }
 export const clearSessionCookie = async () => (await cookies()).delete(COOKIE);

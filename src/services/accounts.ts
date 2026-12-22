@@ -9,10 +9,14 @@ export type Actor = { id: string; role: "admin" | "borrower"; email: string };
 /** Administrators can move money, so their sign-in ends sooner. */
 export const SESSION_HOURS: Record<Actor["role"], number> = { admin: 12, borrower: 7 * 24 };
 const MAX_FAILURES = 5;
+/** Across everyone, so a public address cannot be used to flood the system with accounts. */
+const MAX_REGISTRATIONS_PER_HOUR = 30;
 // Checked when no account matches, so response time does not reveal which emails exist.
 let dummyHash: Promise<string> | undefined;
 
 export async function registerBorrower(input: z.infer<typeof registerInput>): Promise<string> {
+  const recent = await one<{ n: number }>("SELECT count(*)::int n FROM users WHERE role='borrower' AND created_at > now() - interval '1 hour'");
+  if (recent!.n >= MAX_REGISTRATIONS_PER_HOUR) throw new UserError("Too many new accounts were created recently. Try again in an hour.");
   const passwordHash = await hashPassword(input.password);
   try {
     return await inTx(async (tx) => {
