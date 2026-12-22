@@ -67,3 +67,4 @@ input, select, textarea { font: inherit; color: inherit; padding: .55rem .65rem;
   .account { margin: 0; padding: 0 .6rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
   main { padding: 1.1rem 1rem; } .facts div { grid-template-columns: 1fr; gap: 0; }
 }
+.gap { margin-top: 1rem; }

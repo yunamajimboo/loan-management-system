@@ -1,9 +1,7 @@
-/** Runs against a real PostgreSQL database named by TEST_DATABASE_URL, which is wiped first. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { randomBytes } from "node:crypto";
 import { inTx, many, one, pool } from "../src/lib/db";
 import { decrypt } from "../src/lib/crypto";
-import { migrate } from "../src/lib/migrate";
+import { freshDatabase } from "./setup-db";
 import { applicationInput, productInput, repaymentInput } from "../src/lib/validation";
 import { actorForToken, createAdmin, registerBorrower, setBorrowerStatus, signIn, type Actor } from "../src/services/accounts";
 import { approveApplication, cancelApplication, rejectApplication, startReview, submitApplication } from "../src/services/applications";
@@ -12,20 +10,12 @@ import { sendQueuedEmails } from "../src/services/notifications";
 import { listProducts, saveProduct } from "../src/services/products";
 import { recordRepayment, rejectRepayment, verifyRepayment } from "../src/services/repayments";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("Set TEST_DATABASE_URL to a throwaway database whose name contains 'test'.");
-if (!new URL(url).pathname.includes("test")) throw new Error("TEST_DATABASE_URL must name a database containing 'test'.");
-process.env.DATABASE_URL = url;
-process.env.DATA_ENCRYPTION_KEY = randomBytes(32).toString("base64");
-delete process.env.SMTP_URL;
-
 let admin: Actor, ana: Actor, ben: Actor, productId: string;
 const START = "2027-01-04";
 const PASSWORD = "correct horse battery";
 
 beforeAll(async () => {
-  await pool().query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
-  await migrate();
+  await freshDatabase("test_services");
 });
 let run = 0;
 beforeEach(async () => {

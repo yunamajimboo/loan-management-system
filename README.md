@@ -2,7 +2,7 @@
 
 A web app where borrowers apply for loans and track repayments, and an administrator reviews, configures and monitors them.
 
-**Status:** the core loan system works. Sending money is not built yet: an approved loan waits for the payout step, which will use a mock GCash provider first. No real money can move.
+**Status:** loans work from application to final repayment. Payouts use a simulated GCash provider and are labelled SIMULATED everywhere. No real money can move.
 
 ## Run it on your computer
 
@@ -15,7 +15,7 @@ docker compose up -d
 npm run db:migrate
 ADMIN_PASSWORD='choose-a-long-password' npm run admin:create -- you@example.com
 npm run dev                 # http://localhost:3000
-npm run worker              # in a second terminal: daily check and email
+npm run worker              # in a second terminal: loan checks, payout checks and email
 ```
 
 To look around with fictional borrowers and simulated payouts, run `DEMO_PASSWORD='choose-a-long-password' npm run db:seed-demo` on an empty database, instead of `admin:create`. Sign in as `admin@example.com` or `ana@example.com`.
@@ -26,13 +26,24 @@ To look around with fictional borrowers and simulated payouts, run `DEMO_PASSWOR
 | --- | --- |
 | `src/lib/ledger.ts` | Interest, schedules, penalties and loan status. Pure code with no database access. |
 | `src/services/` | Everything that changes data. Each function checks permission and writes the audit trail. |
+| `src/providers/` | Payment providers. `types.ts` is what a real provider must implement; `mock.ts` is the simulated one. |
 | `src/app/` | Screens. `/my` is for borrowers, `/admin` for the administrator. |
-| `scripts/worker.ts` | Daily loan check (Philippine time) and email sending. |
+| `scripts/worker.ts` | Daily loan check and payout reconciliation (Philippine time), unfinished payout checks and email. |
 | `db/migrations/` | Database schema. Add a new numbered file for each change. |
 
 Balances are never edited directly. A loan is replayed from its fixed terms, payout date and verified payments, so a payment verified late but dated on time removes any penalty it should not have caused.
 
 After the last due date no more regular interest is added; an unpaid installment only gathers late penalties.
+
+## Payout safety
+
+- A loan starts only when the provider confirms the payout, never because a request was sent.
+- The payout is saved before the provider is called, and the database allows one unfinished or successful payout per loan.
+- Retries reuse the same payout ID. A lost reply counts as pending, not failed.
+- Provider messages (`/api/payouts/webhook`) are only a nudge: their signature is checked, then the status is fetched from the provider.
+- If the provider contradicts a recorded result, nothing changes automatically and the administrator is alerted.
+
+To try failures and delays, sign in as the administrator and open Payouts, then Simulator controls.
 
 ## Tests
 

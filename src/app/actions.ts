@@ -3,14 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { audit } from "@/lib/audit";
+import { inTx } from "@/lib/db";
 import { UserError } from "@/lib/errors";
 import { clearSessionCookie, currentToken, homeFor, requireRole, setSessionCookie } from "@/lib/session";
 import {
-  applicationInput, approvalInput, email, productInput, profileInput, reasonInput, registerInput, repaymentInput,
+  applicationInput, approvalInput, email, gcashInput, mockInput, productInput, profileInput, reasonInput, registerInput, repaymentInput,
 } from "@/lib/validation";
+import { finishMockPayout, setMockSettings } from "@/providers/mock";
 import * as accounts from "@/services/accounts";
 import * as applications from "@/services/applications";
 import { markAllRead } from "@/services/notifications";
+import * as payouts from "@/services/payouts";
 import { saveProduct } from "@/services/products";
 import * as repayments from "@/services/repayments";
 
@@ -132,4 +136,63 @@ export async function markAlertsRead(_: FormState, _f: FormData): Promise<FormSt
   const actor = await requireRole();
   await attempt(() => markAllRead(actor.id));
   return {};
+}
+
+export async function confirmGcash(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("borrower");
+  const r = await attempt(() => payouts.confirmGcash(actor, id(f), gcashInput.parse(f.get("gcash"))));
+  return r.ok ? { done: "Your GCash number is confirmed." } : r.state;
+}
+
+const PAYOUT_MESSAGES = {
+  created: "The payout is being sent.",
+  pending: "The provider has not confirmed the payout yet. The loan will start once it does.",
+  succeeded: "The provider confirmed the payout. The repayment schedule has started.",
+};
+
+export async function authorizePayout(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("admin");
+  const r = await attempt(() => payouts.authorizePayout(actor, id(f)));
+  if (!r.ok) return r.state;
+  return r.value === "failed" ? { error: "The payout failed. The reason is in the payout history." } : { done: PAYOUT_MESSAGES[r.value] };
+}
+
+export async function checkPayout(_: FormState, f: FormData): Promise<FormState> {
+  await requireRole("admin");
+  const r = await attempt(() => payouts.checkPayout(id(f)));
+  if (!r.ok) return r.state;
+  return r.value === "failed" ? { error: "The payout failed. The reason is in the payout history." } : { done: PAYOUT_MESSAGES[r.value] };
+}
+
+export async function reconcilePayouts(_: FormState, _f: FormData): Promise<FormState> {
+  await requireRole("admin");
+  const r = await attempt(() => payouts.reconcile());
+  if (!r.ok) return r.state;
+  return r.value.length ? { error: `${r.value.length} payouts do not match.` } : { done: "Everything matches." };
+}
+
+export async function saveSimulator(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("admin");
+  const r = await attempt(async () => {
+    const input = mockInput.parse(Object.fromEntries(f));
+    await inTx(async (tx) => {
+      await setMockSettings(tx, input.balance, input.next);
+      await audit(tx, actor.id, "simulator.changed", "mock_provider", "mock", undefined, input);
+    });
+  });
+  return r.ok ? { done: "Saved." } : r.state;
+}
+
+/** Finish a simulated payout, then deliver its signed message exactly as a real provider's would arrive. */
+export async function finishSimulatedPayout(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("admin");
+  const r = await attempt(async () => {
+    const as = z.enum(["succeeded", "failed"]).parse(f.get("as"));
+    const message = await inTx(async (tx) => {
+      await audit(tx, actor.id, "simulator.payout_finished", "mock_provider", id(f), undefined, { as });
+      return finishMockPayout(tx, id(f), as);
+    });
+    await payouts.handleWebhook(message.body, message.headers);
+  });
+  return r.ok ? { done: "Done." } : r.state;
 }

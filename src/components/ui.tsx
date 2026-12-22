@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 const TONES: Record<string, string> = {
   pending: "wait", under_review: "wait", submitted: "wait", awaiting_payout: "wait", upcoming_due: "wait", partially_paid: "wait",
-  approved: "good", disbursed: "good", verified: "good", active: "good", fully_paid: "good",
+  approved: "good", disbursed: "good", succeeded: "good", verified: "good", active: "good", fully_paid: "good",
   at_risk: "warn", overdue: "bad", critical: "critical", rejected: "bad", failed: "bad", cancelled: "off", disabled: "off", unpaid: "off",
 };
 export function Status({ value }: { value: string }) {

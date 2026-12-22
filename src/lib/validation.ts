@@ -31,6 +31,11 @@ export const registerInput = z.object({
   email, fullName: profileFields.fullName, mobile: profileFields.mobile,
   password: z.string().min(10, "Use at least 10 characters for your password.").max(200),
 });
+export const gcashInput = profileFields.gcash;
+export const mockInput = z.object({
+  balance: z.string().trim().transform((v) => v.replace(/^₱|,/g, "")).refine((v) => /^\d{1,11}(\.\d{1,2})?$/.test(v), "Enter the balance in pesos with up to two decimals."),
+  next: z.enum(["success", "pending", "failed", "no_reply"]),
+});
 export const profileInput = z.object(profileFields);
 export const applicationInput = z.object({
   ...profileFields, email,

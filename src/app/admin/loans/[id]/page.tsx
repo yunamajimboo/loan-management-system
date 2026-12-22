@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { LoanDetail } from "@/components/loan-detail";
+import { AdminPayout } from "@/components/payout-panels";
 import { Page, Status } from "@/components/ui";
 import { one } from "@/lib/db";
 import { requireRole } from "@/lib/session";
@@ -16,7 +17,7 @@ export default async function AdminLoan({ params }: { params: Promise<{ id: stri
   return (
     <Page title={`Loan ${loan.ref}`} aside={<Status value={loan.monitor_status ?? loan.status} />}>
       <p>Borrower: <Link href={`/admin/borrowers/${loan.borrower_id}`}>{loan.full_name}</Link> · <Link href={`/admin/applications/${loan.application_id}`}>Application</Link></p>
-      {loan.status === "awaiting_payout" && <p className="message">This loan is approved. Sending the money is not available yet; it comes with the GCash payout step.</p>}
+      <AdminPayout loan={loan} />
       <LoanDetail loan={loan} admin />
     </Page>
   );

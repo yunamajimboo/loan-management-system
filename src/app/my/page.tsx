@@ -21,7 +21,7 @@ export default async function MyLoans() {
           <Link key={loan.id} href={`/my/loans/${loan.id}`} className="panel card">
             <span className="card-top"><b>{loan.ref}</b><Status value={l?.monitor ?? loan.status} /></span>
             <strong>{peso(l ? l.scheduledBalance : loan.principal)}</strong>
-            <span>{l ? "left to pay" : "approved, waiting to be sent"}</span>
+            <span>{l ? "left to pay" : loan.gcash_confirmed_at ? "approved, waiting to be sent" : "approved. Open to confirm your GCash number"}</span>
             {l?.nextDue && <span>Next: {peso(l.nextDue.amount)} due {formatDate(l.nextDue.dueDate)}</span>}
             {l?.overdueAmount.gt(0) && <span className="bad-text">{peso(l.overdueAmount)} overdue</span>}
           </Link>

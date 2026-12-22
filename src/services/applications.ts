@@ -72,7 +72,7 @@ export async function approveApplication(actor: Actor, id: string, input: z.infe
       [id, a.borrower_id, input.amount, p.monthly_rate, input.installments, p.interval_days, p.penalty_rate, p.penalty_base, p.penalty_interval_days], tx);
     await audit(tx, actor.id, "application.approved", "application", id, { status: a.status }, { status: "approved", loan });
     await notify(tx, a.borrower_id, { type: "application_approved", borrowerId: a.borrower_id, loanId: loan!.id, key: `application:${id}:decision`,
-      message: `Your application ${a.ref} was approved for ${peso(input.amount)}. We will tell you when the money is sent.` });
+      message: `Your application ${a.ref} was approved for ${peso(input.amount)}. Open the loan and confirm your GCash number so the money can be sent.` });
     return loan!.id;
   });
 }

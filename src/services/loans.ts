@@ -11,7 +11,7 @@ export type Loan = {
   id: string; ref: string; application_id: string; borrower_id: string; principal: string; monthly_rate: string;
   installments: number; interval_days: number; penalty_rate: string; penalty_base: string; penalty_interval_days: number;
   status: "awaiting_payout" | "active" | "fully_paid" | "cancelled"; monitor_status: string | null; days_overdue: number;
-  disbursed_on: string | null; created_at: Date;
+  disbursed_on: string | null; created_at: Date; gcash_last4: string | null; gcash_confirmed_at: Date | null;
 };
 
 export async function lockLoan(tx: Tx, id: string): Promise<Loan> {
