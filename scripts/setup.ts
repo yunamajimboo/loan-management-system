@@ -1,4 +1,7 @@
-/** Prepares a copy for trying out: settings file, database tables and made-up borrowers. Safe to run again. */
+/**
+ * Prepares a copy for trying out: settings file, database tables and accounts. Safe to run again.
+ * `npm run setup` adds made-up borrowers. `npm run setup you@example.com` adds only your administrator account.
+ */
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -33,6 +36,8 @@ if (used) {
   console.log("The database is ready and already has accounts, so nothing was added.");
 } else {
   const password = randomBytes(9).toString("base64url");
-  execFileSync(process.execPath, ["--import", "tsx", "scripts/seed-demo.ts"], { stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, DEMO_PASSWORD: password } });
-  console.log(`\nReady. Next, run: npm run dev\nThen open http://localhost:3000 and sign in:\n\n  Administrator  admin@example.com\n  Borrower       ana@example.com\n  Password       ${password}   (both accounts; write it down, it is not shown again)\n`);
+  const own = process.argv[2];
+  if (own) execFileSync(process.execPath, ["--import", "tsx", "scripts/create-admin.ts", own], { stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, ADMIN_PASSWORD: password } });
+  else execFileSync(process.execPath, ["--import", "tsx", "scripts/seed-demo.ts"], { stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, DEMO_PASSWORD: password } });
+  console.log(`\nReady. Your sign-in details:\n\n  Administrator  ${own ?? "admin@example.com"}${own ? "" : "\n  Borrower       ana@example.com"}\n  Password       ${password}   (write it down, it is not shown again)\n\nNext, run: npm run build\nThen:      npm start\nand open http://localhost:3000`);
 }

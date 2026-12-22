@@ -2,36 +2,43 @@
 
 A web app where borrowers apply for loans and track repayments, and an administrator reviews, configures and monitors them.
 
-**Status:** loans work from application to final repayment. Payouts use a simulated GCash provider and are labelled SIMULATED everywhere. No real money can move.
+**Status:** loans work from application to final repayment. You can send a loan by hand from your own GCash and record it, or practise with a simulated provider, which is labelled SIMULATED everywhere. The app itself cannot move real money.
 
 ## Try it on your computer
 
-Install [Node.js 22 or newer](https://nodejs.org), [Git](https://git-scm.com) and [Docker Desktop](https://www.docker.com/products/docker-desktop/), and start Docker Desktop. Then run these one at a time:
+Install [Node.js 22 or newer](https://nodejs.org), [Git](https://git-scm.com) and [Docker Desktop](https://www.docker.com/products/docker-desktop/), and start Docker Desktop. Then run these one at a time, with your own email in the `setup` line:
 
 ```sh
 git clone https://github.com/yunamajimboo/loan-management-system.git
 cd loan-management-system
 npm install
 docker compose up -d
-npm run setup
-npm run dev
+npm run setup you@example.com
+npm run build
+npm start
 ```
 
-`npm run setup` adds made-up borrowers and prints a sign-in password. Open http://localhost:3000 and sign in with it. Loans can be up to ₱100 to start with; change that under Loan terms.
+`setup` prints your administrator password. Open http://localhost:3000 and sign in with it. To look around with made-up borrowers instead, leave the email out of the `setup` line.
 
-To keep daily checks, reminders and payout checks going, run `npm run worker` in a second terminal.
+Reminders and daily checks need a second terminal: `npm run worker`.
 
-To start over with an empty system, run `docker compose down -v`. **This deletes everything in the database.** Then repeat from `docker compose up -d`.
+To start over, run `docker compose down -v`. **This deletes everything in the database.** Then repeat from `docker compose up -d`.
 
-### Start without the made-up borrowers
+### Let someone else open it
 
-Copy `.env.example` to `.env` and set `DATA_ENCRYPTION_KEY` to 32 random bytes in base64 (`openssl rand -base64 32`). Then:
+Your computer must stay on with `npm start` running.
 
-```sh
-docker compose up -d
-npm run db:migrate
-ADMIN_PASSWORD='choose-a-long-password' npm run admin:create -- you@example.com
-```
+- **On the same Wi-Fi:** they open `http://YOUR-COMPUTER-ADDRESS:3000`. `npm start` shows the address next to "Network".
+- **Anywhere else:** install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) and run `cloudflared tunnel --url http://localhost:3000`. It prints a temporary web address. Anyone with that address can reach the sign-in page, so share it only with that person and press Ctrl+C when you finish.
+
+### Lend real money by hand
+
+1. The borrower registers and applies. You approve, and they confirm their GCash number.
+2. On the loan page, under "Send it yourself with GCash", send the money in your own GCash app and enter the reference number.
+3. The borrower opens the loan and confirms the money arrived. Only then does the loan start.
+4. Under Repayments, save the GCash number borrowers should pay. They pay you in GCash and enter the reference number, and you verify it after checking your GCash.
+
+The app never connects to your GCash account and never asks for your MPIN or one-time codes.
 
 ## How it is organised
 

@@ -45,12 +45,15 @@ export const applicationInput = z.object({
   installments: z.coerce.number({ error: "Choose a repayment term." }).int().min(1).max(120),
 });
 export const approvalInput = z.object({ amount, installments: z.coerce.number().int().min(1).max(120) });
+const reference = text("the reference number", 100).transform((v) => v.toUpperCase().replace(/\s+/g, ""));
 export const repaymentInput = z.object({
   loanId: z.uuid(), amount,
   method: z.enum(["gcash", "bank_transfer", "cash"], "Choose how the payment was made."),
-  reference: text("the reference number", 100).transform((v) => v.toUpperCase().replace(/\s+/g, "")),
+  reference,
   paidOn: z.string().refine(isDate, "Enter the payment date."),
 });
+export const manualPayoutInput = z.object({ amount, reference, sentOn: z.string().refine(isDate, "Enter the date sent.") });
+export const repaymentAccountInput = z.object({ name: text("the account name", 100), gcash: profileFields.gcash });
 export const productInput = z.object({
   name: text("a product name", 100),
   minAmount: amount, maxAmount: amount,

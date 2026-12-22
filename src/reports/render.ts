@@ -25,7 +25,7 @@ export function display(c: Column, v: Row[string] | undefined): string {
 export function caption(report: Report, s: Scope, made: Date): string[] {
   return [
     report.dated ? `${formatDate(s.from)} to ${formatDate(s.to)}` : `As of ${formatDateTime(made)}`,
-    ...(report.neutral ? [] : [s.simulated ? "SIMULATED: these payouts were tests and no real money was sent." : "Real payouts only. Simulated payouts are not included."]),
+    ...(report.neutral ? [] : [s.simulated ? "SIMULATED: these payouts were tests and no real money was sent." : "Real money only, including payouts sent by hand and confirmed by the borrower. Simulated payouts are not included."]),
     `Created ${formatDateTime(made)}, Philippine time`,
   ];
 }

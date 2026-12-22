@@ -86,7 +86,7 @@ describe("applications", () => {
     expect(a.mobile).toBe("09000000000");
   });
   it("enforces product limits", async () => {
-    await expect(submitApplication(ana, form({ amount: "100.01" }))).rejects.toThrow("between");
+    await expect(submitApplication(ana, form({ amount: "50.01" }))).rejects.toThrow("between");
     await expect(submitApplication(ana, form({ installments: "3" }))).rejects.toThrow("terms");
   });
   it("only lets the administrator decide, and only in order", async () => {
@@ -117,7 +117,7 @@ describe("loans", () => {
     const { loanId } = await approved();
     const p = (await listProducts())[0]!;
     const edit = (rate: string) => productInput.parse({
-      name: p.name, minAmount: "10", maxAmount: "100", monthlyRate: rate, termOptions: "2,4,6", intervalDays: "15",
+      name: p.name, minAmount: "10", maxAmount: "50", monthlyRate: rate, termOptions: "2,4,6", intervalDays: "15",
       penaltyRate: "5", penaltyBase: "overdue_amount", penaltyIntervalDays: "30", active: "on" });
     await saveProduct(admin, p.id, edit("9"));
     expect(Number((await loan(loanId))!.monthly_rate)).toBe(0.05);

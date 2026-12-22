@@ -12,7 +12,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const report = findReport((await params).id);
   const format = q.get("format");
   if (!report || (format !== "xlsx" && format !== "pdf")) return new Response("Not found", { status: 404 });
-  const scope = scopeFrom({ from: q.get("from"), to: q.get("to"), money: q.get("money") });
+  const scope = await scopeFrom({ from: q.get("from"), to: q.get("to"), money: q.get("money") });
   const rows = await report.rows(scope);
   const file = await (format === "xlsx" ? toExcel : toPdf)(report, rows, scope);
   await audit(pool(), actor.id, "report.downloaded", "report", report.id, undefined, { format, ...scope });

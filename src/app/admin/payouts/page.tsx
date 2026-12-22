@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { reconcilePayouts } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
-import { Filters, Page, Panel, Simulated, Status, Table } from "@/components/ui";
+import { Filters, Page, Panel, PayoutKind, Simulated, Status, Table } from "@/components/ui";
 import { formatDateTime } from "@/lib/dates";
 import { many, one } from "@/lib/db";
 import { peso } from "@/lib/money";
@@ -25,16 +25,16 @@ export default async function Payouts({ searchParams }: { searchParams: Promise<
   ]);
   return (
     <Page title="Payouts" aside={provider.simulated && <Link href="/admin/payouts/simulator">Simulator controls</Link>}>
-      {provider.simulated && <p className="message"><Simulated /> A pretend provider is connected. No real money moves.</p>}
+      {provider.simulated && <p className="message"><Simulated /> The connected provider is a simulator. Payouts marked "Sent by hand" are real money you sent yourself.</p>}
       <section className="figures">
         <div><span>Available balance</span><strong>{balance === null ? "Unavailable" : peso(balance)}</strong><small>{provider.simulated ? "simulated funds" : "reported by the provider"}</small></div>
       </section>
       <Filters path="/admin/payouts" param="status" options={STATUSES} current={current} />
       <Table empty="No payouts here." head={["Started", "Loan", "Borrower", "Amount (₱)", "Status", "Reference"]}
         rows={rows.map((p) => [formatDateTime(p.created_at), <Link key="l" href={`/admin/loans/${p.loan_id}`}>{p.ref}</Link>, p.full_name, p.amount,
-          <span key="s"><Status value={p.status === "created" ? "pending" : p.status} /> {p.simulated && <Simulated />}</span>, p.provider_reference ?? ""])} />
+          <span key="s"><Status value={p.status === "created" ? "pending" : p.status} /> <PayoutKind p={p} /></span>, p.provider_reference ?? ""])} />
       <Panel title="Reconciliation">
-        <p>{last ? `Last compared ${formatDateTime(last.at)}: ${last.checked} payouts checked, ${last.mismatches.length} not matching.` : "Payouts have not been compared with the provider's records yet."} This also runs every day.</p>
+        <p>{last ? `Last compared ${formatDateTime(last.at)}: ${last.checked} payouts checked, ${last.mismatches.length} not matching.` : "Payouts have not been compared with the provider's records yet."} This also runs every day. Payouts sent by hand are not included, because the borrower confirms those.</p>
         {last && last.mismatches.length > 0 && <Table empty="" head={["Reference", "Problem"]} rows={last.mismatches.map((m) => [m.reference ?? m.payoutId, m.problem])} />}
         <ActionForm action={reconcilePayouts} submit="Compare now" tone="quiet" className="inline gap" />
       </Panel>

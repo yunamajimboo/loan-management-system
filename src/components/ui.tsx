@@ -12,6 +12,9 @@ export function Status({ value }: { value: string }) {
 
 export const Simulated = () => <span className="status simulated" title="No real money moved">Simulated</span>;
 
+export const PayoutKind = ({ p }: { p: { provider: string; simulated: boolean } }) =>
+  p.simulated ? <Simulated /> : p.provider === "manual" ? <span className="status manual" title="Real money, sent by the administrator and confirmed by the borrower">Sent by hand</span> : null;
+
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }

@@ -13,7 +13,7 @@ export default async function ReportPage({ params, searchParams }: Props) {
   await requireRole("admin");
   const report = findReport((await params).id);
   if (!report) notFound();
-  const scope = scopeFrom(await searchParams);
+  const scope = await scopeFrom(await searchParams);
   const rows = await report.rows(scope);
   const total = totals(report, rows);
   const download = (format: string) => `/admin/reports/${report.id}/download?format=${format}&${scopeQuery(scope)}`;

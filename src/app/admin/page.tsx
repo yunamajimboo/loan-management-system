@@ -7,20 +7,22 @@ import { peso } from "@/lib/money";
 import { requireRole } from "@/lib/session";
 import { payoutProvider } from "@/providers";
 import { monthly, summary } from "@/reports/definitions";
+import { defaultSimulated } from "@/reports/scope";
 
 const STATUSES = ["active", "upcoming_due", "at_risk", "overdue", "critical", "fully_paid"];
 
-export default async function Dashboard() {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ money?: string }> }) {
   await requireRole("admin");
   const provider = payoutProvider();
-  const simulated = provider.simulated;
+  const { money: wanted } = await searchParams;
+  const simulated = wanted === "real" ? false : wanted === "simulated" ? true : await defaultSimulated();
   const day = today();
   const first = new Date(day.slice(0, 8) + "01T00:00:00Z");
   first.setUTCMonth(first.getUTCMonth() - 5);
   const [s, months, balance, counts, urgent, n, job] = await Promise.all([
     summary({ simulated }),
     monthly(simulated, first.toISOString().slice(0, 10)),
-    provider.balance().catch(() => null),
+    provider.simulated === simulated ? provider.balance().catch(() => null) : null,
     many<{ status: string; n: number }>(
       `SELECT l.monitor_status status, count(*)::int n FROM loans l JOIN payouts p ON p.loan_id=l.id AND p.status='succeeded' AND p.simulated=$1 GROUP BY 1`, [simulated]),
     many<{ id: string; ref: string; full_name: string; monitor_status: string; days_overdue: number }>(
@@ -38,7 +40,7 @@ export default async function Dashboard() {
   ];
   const money: [string, string][] = [
     ["Total sent", peso(s.disbursed)], ["Outstanding principal", peso(s.outstandingPrincipal)], ["Repayments collected", peso(s.collected)],
-    ["Available funding balance", balance === null ? "Unavailable" : peso(balance)],
+    ...(provider.simulated === simulated ? [["Available funding balance", balance === null ? "Unavailable" : peso(balance)] as [string, string]] : []),
   ];
   const people: [string, number, string][] = [
     ["Registered borrowers", s.borrowers, "/admin/borrowers"], ["Loan applications", s.applications, "/admin/applications"], ["Approved loans", s.approved, "/admin/loans"], ["Overdue loans", s.overdueLoans, "/admin/reports/overdue"],
@@ -47,7 +49,8 @@ export default async function Dashboard() {
     <Page title="Dashboard" aside={<Link href="/admin/reports">Reports</Link>}>
       {job?.day !== day && <p className="message error">The daily loan check has not run today{job && ` (last run ${formatDateTime(job.at)})`}. Statuses and penalties may be out of date. Make sure the worker is running.</p>}
       <section className="figures todo">{todo.map(([label, value, href]) => <Link key={label} href={href}><span>{label}</span><strong>{value}</strong></Link>)}</section>
-      {simulated && <p className="message"><Simulated /> The money figures below come from simulated payouts. No real money has moved.</p>}
+      <p className="message">{simulated ? <><Simulated /> The money figures below come from simulated payouts. <Link href="/admin?money=real">Show real money</Link></>
+        : <>The money figures below are real money only. {provider.simulated && "Your own GCash balance is not shown, because the app has no access to it. "}<Link href="/admin?money=simulated">Show simulated money</Link></>}</p>
       <section className="figures">{money.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</section>
       <section className="figures">{people.map(([label, value, href]) => <Link key={label} href={href}><span>{label}</span><strong>{value}</strong></Link>)}</section>
       <div className="split wide">

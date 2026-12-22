@@ -8,14 +8,16 @@ import { inTx } from "@/lib/db";
 import { UserError } from "@/lib/errors";
 import { clearSessionCookie, currentToken, homeFor, requireRole, setSessionCookie } from "@/lib/session";
 import {
-  applicationInput, approvalInput, email, gcashInput, mockInput, productInput, profileInput, reasonInput, registerInput, repaymentInput,
+  applicationInput, approvalInput, email, gcashInput, manualPayoutInput, mockInput, productInput, profileInput, reasonInput, registerInput, repaymentAccountInput, repaymentInput,
 } from "@/lib/validation";
 import { finishMockPayout, setMockSettings } from "@/providers/mock";
 import * as accounts from "@/services/accounts";
 import * as applications from "@/services/applications";
+import * as manual from "@/services/manual-payouts";
 import { markAllRead } from "@/services/notifications";
 import * as payouts from "@/services/payouts";
 import { saveProduct } from "@/services/products";
+import { saveRepaymentAccount as saveAccount } from "@/services/repayment-account";
 import * as repayments from "@/services/repayments";
 
 export type FormState = { error?: string; done?: string };
@@ -195,4 +197,34 @@ export async function finishSimulatedPayout(_: FormState, f: FormData): Promise<
     await payouts.handleWebhook(message.body, message.headers);
   });
   return r.ok ? { done: "Done." } : r.state;
+}
+
+export async function recordManualPayout(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("admin");
+  const r = await attempt(() => manual.recordManualPayout(actor, id(f), manualPayoutInput.parse(Object.fromEntries(f))));
+  return r.ok ? { done: "Recorded. The borrower was asked to confirm." } : r.state;
+}
+
+export async function withdrawManualPayout(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("admin");
+  const r = await attempt(() => manual.withdrawManualPayout(actor, id(f), reasonInput.parse(f.get("reason"))));
+  return r.ok ? { done: "The record is withdrawn." } : r.state;
+}
+
+export async function confirmReceipt(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("borrower");
+  const r = await attempt(() => manual.confirmReceipt(actor, id(f)));
+  return r.ok ? { done: "Thank you. Your loan has started." } : r.state;
+}
+
+export async function reportNotReceived(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("borrower");
+  const r = await attempt(() => manual.reportNotReceived(actor, id(f)));
+  return r.ok ? { done: "The administrator was told and will check." } : r.state;
+}
+
+export async function saveRepaymentAccount(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("admin");
+  const r = await attempt(() => saveAccount(actor, repaymentAccountInput.parse(Object.fromEntries(f))));
+  return r.ok ? { done: "Saved. Borrowers with an active loan can see it." } : r.state;
 }

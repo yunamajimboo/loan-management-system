@@ -108,9 +108,9 @@ export const REPORTS: Report[] = [
   {
     id: "disbursements", title: "Loan Disbursement Report", description: "Payouts started in the chosen dates, including failed attempts.", dated: true,
     columns: [{ key: "started", label: "Started", type: "datetime" }, { key: "loan", label: "Loan" }, { key: "full_name", label: "Borrower" }, { key: "gcash", label: "GCash ending" },
-      { key: "status", label: "Status" }, { key: "requested", label: "Requested", type: "money" }, { key: "sent", label: "Confirmed sent", type: "money", total: true },
+      { key: "method", label: "Method" }, { key: "status", label: "Status" }, { key: "requested", label: "Requested", type: "money" }, { key: "sent", label: "Confirmed sent", type: "money", total: true },
       { key: "provider_reference", label: "Reference" }, { key: "completed", label: "Completed", type: "datetime" }],
-    rows: (s) => many<Row>(`SELECT po.created_at started, l.ref loan, b.full_name, po.gcash_last4 gcash, CASE po.status WHEN 'created' THEN 'pending' ELSE po.status END status, po.amount requested,
+    rows: (s) => many<Row>(`SELECT po.created_at started, l.ref loan, b.full_name, po.gcash_last4 gcash, CASE WHEN po.simulated THEN 'simulated' WHEN po.provider='manual' THEN 'sent by hand' ELSE po.provider END "method", CASE po.status WHEN 'created' THEN 'pending' ELSE po.status END status, po.amount requested,
       CASE WHEN po.status='succeeded' THEN po.amount END sent, po.provider_reference, po.completed_at completed
       FROM payouts po JOIN loans l ON l.id=po.loan_id JOIN borrower_profiles b ON b.user_id=l.borrower_id
       WHERE po.simulated=$1 AND ${day("po.created_at")} BETWEEN $2 AND $3 ORDER BY po.created_at`, [s.simulated, s.from, s.to]),
@@ -133,12 +133,19 @@ export const REPORTS: Report[] = [
       FROM paid_out WHERE missed > 0 ORDER BY days_overdue DESC, ref`, [s.simulated]),
   },
   {
-    id: "funding", title: "Main Funding Account Transaction History", description: "Movements on the funding account, taken from the payment provider's own records.", dated: true,
+    id: "funding", title: "Main Funding Account Transaction History", description: "Movements on the funding account. Payment provider records are used where there is a provider. Money you send by hand is listed as recorded here, without a balance.", dated: true,
     columns: [{ key: "at", label: "When", type: "datetime" }, { key: "kind", label: "Type" }, { key: "reference", label: "Reference" }, { key: "in", label: "Money in", type: "money", total: true },
       { key: "out", label: "Money out", type: "money", total: true }, { key: "balance", label: "Balance after", type: "money" }],
     rows: async (s) => {
       const provider = payoutProvider();
-      if (provider.simulated !== s.simulated) return [];
+      if (provider.simulated !== s.simulated) {
+        return many<Row>(`SELECT * FROM (
+            SELECT po.completed_at at, 'loan sent by hand' kind, po.provider_reference reference, NULL::numeric "in", po.amount "out", NULL::numeric balance
+            FROM payouts po WHERE po.provider='manual' AND po.status='succeeded'
+            UNION ALL SELECT r.decided_at, 'repayment by GCash', r.reference, r.amount, NULL, NULL
+            FROM repayments r JOIN payouts po ON po.loan_id=r.loan_id AND po.status='succeeded' AND po.provider='manual' WHERE r.status='verified' AND r.method='gcash') t
+          WHERE ${day("at")} BETWEEN $1 AND $2 ORDER BY at`, [s.from, s.to]);
+      }
       return (await provider.transactions(s.from, s.to)).map((t) => ({
         at: t.at, kind: t.kind.replaceAll("_", " "), reference: t.reference, balance: t.balanceAfter,
         in: D(t.amount).gte(0) ? t.amount : null, out: D(t.amount).lt(0) ? D(t.amount).neg().toFixed(2) : null,
