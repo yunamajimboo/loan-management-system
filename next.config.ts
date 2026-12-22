@@ -3,7 +3,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   agentRules: false,
-  serverExternalPackages: ["pg", "nodemailer", "pdfkit"],
+  experimental: { serverActions: { bodySizeLimit: "6mb" } }, // QR pictures of up to 5 MB
+  serverExternalPackages: ["pg", "nodemailer", "pdfkit", "sharp"],
   outputFileTracingIncludes: { "/admin/reports/*/download": ["./assets/fonts/*.ttf"] },
   async headers() {
     return [{

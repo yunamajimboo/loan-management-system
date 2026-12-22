@@ -24,6 +24,18 @@ Reminders and daily checks need a second terminal: `npm run worker`.
 
 To start over, run `docker compose down -v`. **This deletes everything in the database.** Then repeat from `docker compose up -d`.
 
+### Get the latest version
+
+Stop the app with Ctrl+C, then run these. Your data is kept.
+
+```sh
+git pull
+npm install
+npm run db:migrate
+npm run build
+npm start
+```
+
 ### Let someone else open it
 
 Your computer must stay on with `npm start` running.
@@ -37,6 +49,8 @@ Your computer must stay on with `npm start` running.
 2. On the loan page, under "Send it yourself with GCash", send the money in your own GCash app and enter the reference number.
 3. The borrower opens the loan and confirms the money arrived. Only then does the loan start.
 4. Under Repayments, save the GCash number borrowers should pay. They pay you in GCash and enter the reference number, and you verify it after checking your GCash.
+
+To make this quicker, each person can add the QR picture from their own GCash app (tap QR, Generate QR, Receive Money via QR Code). The borrower adds it under My information, and you add yours under Repayments. The app then shows the right QR next to the exact amount. Pictures are encrypted in the database.
 
 The app never connects to your GCash account and never asks for your MPIN or one-time codes.
 

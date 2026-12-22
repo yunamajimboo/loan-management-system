@@ -17,6 +17,7 @@ import * as manual from "@/services/manual-payouts";
 import { markAllRead } from "@/services/notifications";
 import * as payouts from "@/services/payouts";
 import { saveProduct } from "@/services/products";
+import * as qr from "@/services/qr-pictures";
 import { saveRepaymentAccount as saveAccount } from "@/services/repayment-account";
 import * as repayments from "@/services/repayments";
 
@@ -227,4 +228,16 @@ export async function saveRepaymentAccount(_: FormState, f: FormData): Promise<F
   const actor = await requireRole("admin");
   const r = await attempt(() => saveAccount(actor, repaymentAccountInput.parse(Object.fromEntries(f))));
   return r.ok ? { done: "Saved. Borrowers with an active loan can see it." } : r.state;
+}
+
+export async function saveBorrowerQr(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("borrower");
+  const r = await attempt(() => qr.saveBorrowerQr(actor, f.get("picture")));
+  return r.ok ? { done: "Your QR picture is saved." } : r.state;
+}
+
+export async function saveRepaymentQr(_: FormState, f: FormData): Promise<FormState> {
+  const actor = await requireRole("admin");
+  const r = await attempt(() => qr.saveRepaymentQr(actor, f.get("picture")));
+  return r.ok ? { done: "Your QR picture is saved. Borrowers with an active loan can see it." } : r.state;
 }

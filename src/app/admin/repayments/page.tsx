@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { rejectRepayment, saveRepaymentAccount, verifyRepayment } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
+import { QrUpload } from "@/components/qr";
 import { Field, Page, Panel, Status, Table } from "@/components/ui";
 import { formatDate } from "@/lib/dates";
 import { many } from "@/lib/db";
@@ -42,6 +43,7 @@ export default async function Repayments() {
           <Field label="Name on the account"><input name="name" defaultValue={account?.name} required maxLength={100} /></Field>
         </ActionForm>
       </Panel>
+      {account && <Panel title="Your GCash QR code (optional)"><QrUpload whose="repayment" current={account.hasQr ? "/qr/repayment" : null} /></Panel>}
       <Panel title="Recently decided">
         <Table empty="No payments yet." head={["Payment", "Loan", "Borrower", "Date paid", "Amount (₱)", "Reference", "Status"]}
           rows={done.map((r) => [r.ref, <Link key="l" href={`/admin/loans/${r.loan_id}`}>{r.loan_ref}</Link>, r.full_name, formatDate(r.paid_on), r.amount, r.reference, <Status key="s" value={r.status} />])} />

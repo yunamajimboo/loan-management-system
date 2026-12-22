@@ -6,9 +6,9 @@ import type { repaymentAccountInput } from "../lib/validation";
 import { requireAdmin, type Actor } from "./accounts";
 
 /** Where borrowers send repayments. Show it only to the administrator and to borrowers with an active loan. */
-export async function repaymentAccount(): Promise<{ name: string; number: string } | null> {
-  const r = await one<{ account_name: string; gcash_number_enc: string }>("SELECT * FROM repayment_account");
-  return r ? { name: r.account_name, number: decrypt(r.gcash_number_enc) } : null;
+export async function repaymentAccount(): Promise<{ name: string; number: string; hasQr: boolean } | null> {
+  const r = await one<{ account_name: string; gcash_number_enc: string; gcash_qr_enc: string | null }>("SELECT * FROM repayment_account");
+  return r ? { name: r.account_name, number: decrypt(r.gcash_number_enc), hasQr: r.gcash_qr_enc !== null } : null;
 }
 
 export async function saveRepaymentAccount(actor: Actor, input: z.infer<typeof repaymentAccountInput>) {

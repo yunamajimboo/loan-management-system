@@ -9,7 +9,9 @@ import { payoutProvider } from "@/providers";
 import type { Loan } from "@/services/loans";
 import { MANUAL } from "@/services/manual-payouts";
 import type { Payout } from "@/services/payouts";
+import { hasBorrowerQr } from "@/services/qr-pictures";
 import { ActionForm } from "./action-form";
+import { QrUpload, ScanToPay } from "./qr";
 import { Field, Panel, PayoutKind, Simulated, Status, Table } from "./ui";
 
 type Row = Payout & { sent_on: string | null; missing: boolean };
@@ -69,15 +71,16 @@ export async function AdminPayout({ loan }: { loan: Loan }) {
   if (!loan.gcash_confirmed_at) return <Panel title="Send the money"><p>Waiting for the borrower to confirm their GCash number.</p></Panel>;
 
   const provider = payoutProvider();
-  const [to, balance] = await Promise.all([gcashFor(loan.id), provider.balance().catch(() => null)]);
+  const [to, balance, hasQr] = await Promise.all([gcashFor(loan.id), provider.balance().catch(() => null), hasBorrowerQr(loan.borrower_id)]);
   const enough = balance !== null && D(balance).gte(loan.principal);
   return (
     <>
       <div className="split">
         <Panel title="Send it yourself with GCash">
           <p><PayoutKind p={{ provider: MANUAL, simulated: false }} /> This is real money from your own GCash.</p>
+          {hasQr ? <ScanToPay src={`/qr/borrower/${loan.borrower_id}`} amount={loan.principal} name={to.name} /> : <p><small>The borrower has not added a GCash QR picture, so use their number. They can add one under My information.</small></p>}
           <ol>
-            <li>In your GCash app, send exactly <b>{peso(loan.principal)}</b> to <b>{to.number}</b>. Check that the name shown there matches {to.name}.</li>
+            <li>In your GCash app, send exactly <b>{peso(loan.principal)}</b> to <b>{to.number}</b>{hasQr && ", or scan the QR above"}. Before you send, check that GCash shows the name of {to.name} and a number ending in {to.number.slice(-4)}.</li>
             <li>Enter the reference number from the GCash receipt here.</li>
           </ol>
           <ActionForm action={recordManualPayout} submit="I have sent it">
@@ -117,7 +120,7 @@ export async function BorrowerPayout({ loan }: { loan: Loan }) {
     );
   }
   if (live) return <Panel title="Your money is on its way"><p>We are waiting for confirmation that it reached your GCash wallet.</p><PayoutHistory rows={rows} admin={false} /></Panel>;
-  const { number } = await gcashFor(loan.id);
+  const [{ number }, hasQr] = await Promise.all([gcashFor(loan.id), hasBorrowerQr(loan.borrower_id)]);
   return (
     <Panel title={loan.gcash_confirmed_at ? "Your GCash number is confirmed" : "Confirm your GCash number"}>
       <p>{loan.gcash_confirmed_at ? "The administrator can now send your money. You can still correct the number until then." : "Your loan is approved. Check that this number is right, because the money will be sent to it."}</p>
@@ -125,6 +128,9 @@ export async function BorrowerPayout({ loan }: { loan: Loan }) {
         <input type="hidden" name="id" value={loan.id} />
         <Field label="GCash mobile number"><input name="gcash" type="tel" defaultValue={number} required /></Field>
       </ActionForm>
+      <details className="gap" open={!hasQr}><summary>Add your GCash QR code, so the money is easier to send (optional)</summary>
+        <div className="gap"><QrUpload whose="borrower" current={hasQr ? `/qr/borrower/${loan.borrower_id}` : null} /></div>
+      </details>
       {rows.length > 0 && <PayoutHistory rows={rows} admin={false} />}
     </Panel>
   );

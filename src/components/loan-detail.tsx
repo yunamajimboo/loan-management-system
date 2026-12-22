@@ -6,6 +6,7 @@ import { peso, percent, sum } from "@/lib/money";
 import { repaymentAccount } from "@/services/repayment-account";
 import { ledgerFor, type Loan } from "@/services/loans";
 import { ActionForm } from "./action-form";
+import { ScanToPay } from "./qr";
 import { Facts, Field, Panel, PayoutKind, Status, Table } from "./ui";
 
 /** The loan as both the borrower and the administrator see it. Callers check access first. */
@@ -40,7 +41,8 @@ export async function LoanDetail({ loan, admin }: { loan: Loan; admin: boolean }
       </Panel>
       {loan.status === "active" && (
         <Panel title={admin ? "Record a payment" : "Submit a payment"}>
-          {payTo && <p className="message">Send your payment with GCash to <b>{payTo.number}</b> ({payTo.name}), then enter the reference number from your receipt here.</p>}
+          {payTo?.hasQr && <ScanToPay src="/qr/repayment" name={payTo.name} amount={(l.overdueAmount.gt(0) ? l.overdueAmount : l.nextDue?.amount)?.toFixed(2)} />}
+          {payTo && <p className="message">Send your payment with GCash to <b>{payTo.number}</b> ({payTo.name}). Check the name before you send, then enter the reference number from your receipt here.</p>}
           <ActionForm action={recordRepayment} submit={admin ? "Record and verify" : "Submit payment"} className="form columns">
             <input type="hidden" name="loanId" value={loan.id} />
             <Field label="Amount (₱)"><input name="amount" inputMode="decimal" required defaultValue={l.overdueAmount.gt(0) ? l.overdueAmount.toFixed(2) : l.nextDue?.amount.toFixed(2)} /></Field>
