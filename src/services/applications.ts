@@ -31,6 +31,9 @@ export async function submitApplication(actor: Actor, input: z.infer<typeof appl
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, ref`,
       [actor.id, product.id, input.fullName, input.mobile, input.email, input.address, encrypt(input.gcash), input.gcash.slice(-4),
         input.amount, input.purpose, input.installments], tx);
+    // Fill in a profile that is still incomplete, without overwriting what the borrower saved there.
+    await tx.query("UPDATE borrower_profiles SET address=$2, gcash_number_enc=$3, gcash_last4=$4 WHERE user_id=$1 AND address='' AND gcash_number_enc IS NULL",
+      [actor.id, input.address, encrypt(input.gcash), input.gcash.slice(-4)]);
     await audit(tx, actor.id, "application.submitted", "application", app!.id, undefined, { ref: app!.ref, amount: input.amount, installments: input.installments });
     await notifyAdmins(tx, { type: "new_application", borrowerId: actor.id, key: `application:${app!.id}:new`,
       message: `${input.fullName} applied for ${peso(input.amount)} (${app!.ref}).` });
