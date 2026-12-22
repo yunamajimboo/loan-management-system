@@ -1,30 +1,66 @@
 import Link from "next/link";
-import { Page, Panel, Status, Table } from "@/components/ui";
+import { MoneyChart } from "@/components/money-chart";
+import { Page, Panel, Simulated, Status, Table } from "@/components/ui";
+import { formatDateTime, today } from "@/lib/dates";
 import { many, one } from "@/lib/db";
+import { peso } from "@/lib/money";
 import { requireRole } from "@/lib/session";
+import { payoutProvider } from "@/providers";
+import { monthly, summary } from "@/reports/definitions";
 
-export default async function Overview() {
+const STATUSES = ["active", "upcoming_due", "at_risk", "overdue", "critical", "fully_paid"];
+
+export default async function Dashboard() {
   await requireRole("admin");
-  const [n, urgent] = await Promise.all([
-    one<Record<string, number>>(`SELECT
-      (SELECT count(*) FROM applications WHERE status IN ('pending','under_review'))::int applications,
-      (SELECT count(*) FROM repayments WHERE status='submitted')::int repayments,
-      (SELECT count(*) FROM loans WHERE status='awaiting_payout')::int payouts,
-      (SELECT count(*) FROM loans WHERE monitor_status='overdue')::int overdue,
-      (SELECT count(*) FROM loans WHERE monitor_status='critical')::int critical`),
+  const provider = payoutProvider();
+  const simulated = provider.simulated;
+  const day = today();
+  const first = new Date(day.slice(0, 8) + "01T00:00:00Z");
+  first.setUTCMonth(first.getUTCMonth() - 5);
+  const [s, months, balance, counts, urgent, n, job] = await Promise.all([
+    summary({ simulated }),
+    monthly(simulated, first.toISOString().slice(0, 10)),
+    provider.balance().catch(() => null),
+    many<{ status: string; n: number }>(
+      `SELECT l.monitor_status status, count(*)::int n FROM loans l JOIN payouts p ON p.loan_id=l.id AND p.status='succeeded' AND p.simulated=$1 GROUP BY 1`, [simulated]),
     many<{ id: string; ref: string; full_name: string; monitor_status: string; days_overdue: number }>(
       `SELECT l.id, l.ref, b.full_name, l.monitor_status, l.days_overdue FROM loans l JOIN borrower_profiles b ON b.user_id=l.borrower_id
        WHERE l.monitor_status IN ('critical','overdue','at_risk')
-       ORDER BY array_position('{critical,overdue,at_risk}', l.monitor_status), l.days_overdue DESC LIMIT 20`),
+       ORDER BY array_position('{critical,overdue,at_risk}', l.monitor_status), l.days_overdue DESC LIMIT 10`),
+    one<{ repayments: number; payouts: number }>(`SELECT (SELECT count(*)::int FROM repayments WHERE status='submitted') repayments,
+      (SELECT count(*)::int FROM loans WHERE status='awaiting_payout') payouts`),
+    one<{ day: string; at: Date }>("SELECT day, at FROM job_runs WHERE job='daily_check'"),
   ]);
-  const cards: [string, number, string][] = [
-    ["Applications to review", n!.applications!, "/admin/applications"], ["Payments to verify", n!.repayments!, "/admin/repayments"],
-    ["Loans waiting for payout", n!.payouts!, "/admin/loans?status=awaiting_payout"], ["Overdue loans", n!.overdue!, "/admin/loans?status=overdue"],
-    ["Critical loans", n!.critical!, "/admin/loans?status=critical"],
+  const byStatus = STATUSES.map((status) => ({ status, n: counts.find((c) => c.status === status)?.n ?? 0 }));
+  const most = Math.max(1, ...byStatus.map((b) => b.n));
+  const todo: [string, number, string][] = [
+    ["Applications to review", s.pending, "/admin/applications"], ["Loans waiting for payout", n!.payouts, "/admin/loans?status=awaiting_payout"], ["Payments to verify", n!.repayments, "/admin/repayments"],
+  ];
+  const money: [string, string][] = [
+    ["Total sent", peso(s.disbursed)], ["Outstanding principal", peso(s.outstandingPrincipal)], ["Repayments collected", peso(s.collected)],
+    ["Available funding balance", balance === null ? "Unavailable" : peso(balance)],
+  ];
+  const people: [string, number, string][] = [
+    ["Registered borrowers", s.borrowers, "/admin/borrowers"], ["Loan applications", s.applications, "/admin/applications"], ["Approved loans", s.approved, "/admin/loans"], ["Overdue loans", s.overdueLoans, "/admin/reports/overdue"],
   ];
   return (
-    <Page title="Overview">
-      <section className="figures">{cards.map(([label, value, href]) => <Link key={label} href={href}><span>{label}</span><strong>{value}</strong></Link>)}</section>
+    <Page title="Dashboard" aside={<Link href="/admin/reports">Reports</Link>}>
+      {job?.day !== day && <p className="message error">The daily loan check has not run today{job && ` (last run ${formatDateTime(job.at)})`}. Statuses and penalties may be out of date. Make sure the worker is running.</p>}
+      <section className="figures todo">{todo.map(([label, value, href]) => <Link key={label} href={href}><span>{label}</span><strong>{value}</strong></Link>)}</section>
+      {simulated && <p className="message"><Simulated /> The money figures below come from simulated payouts. No real money has moved.</p>}
+      <section className="figures">{money.map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</section>
+      <section className="figures">{people.map(([label, value, href]) => <Link key={label} href={href}><span>{label}</span><strong>{value}</strong></Link>)}</section>
+      <div className="split wide">
+        <Panel title="Money sent and collected (₱)">
+          <MoneyChart months={months.map((m) => ({
+            label: new Intl.DateTimeFormat("en-PH", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(m.month + "T00:00:00Z")), sent: Number(m.sent), collected: Number(m.collected) }))} />
+        </Panel>
+        <Panel title="Loans by status">
+          <ul className="bars">{byStatus.map((b) => (
+            <li key={b.status}><Link href={`/admin/loans?status=${b.status}`}><span>{b.status.replaceAll("_", " ")}</span><i><b style={{ width: `${(b.n / most) * 100}%` }} /></i><strong>{b.n}</strong></Link></li>
+          ))}</ul>
+        </Panel>
+      </div>
       <Panel title="Needs attention">
         <Table empty="No loans are late or at risk." head={["Loan", "Borrower", "Status", "Days late"]}
           rows={urgent.map((l) => [<Link key="l" href={`/admin/loans/${l.id}`}>{l.ref}</Link>, l.full_name, <Status key="s" value={l.monitor_status} />, l.days_overdue || ""])} />

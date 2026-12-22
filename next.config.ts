@@ -2,7 +2,8 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["pg", "nodemailer"],
+  serverExternalPackages: ["pg", "nodemailer", "pdfkit"],
+  outputFileTracingIncludes: { "/admin/reports/*/download": ["./assets/fonts/*.ttf"] },
   async headers() {
     return [{
       source: "/:path*",

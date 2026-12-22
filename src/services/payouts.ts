@@ -94,8 +94,11 @@ async function submit(provider: PayoutProvider, request: Parameters<PayoutProvid
 /** Record what the provider says. This is the only place a payout, and so a loan, becomes successful. */
 async function applyReply(provider: PayoutProvider, id: string, r: ProviderPayout, source: Source): Promise<Payout["status"]> {
   return inTx(async (tx) => {
-    const p = await one<Payout>("SELECT * FROM payouts WHERE id=$1 AND provider=$2 FOR UPDATE", [id, provider.name], tx);
-    if (!p) throw new Error(`unknown payout ${id}`);
+    const found = await one<{ loan_id: string }>("SELECT loan_id FROM payouts WHERE id=$1 AND provider=$2", [id, provider.name], tx);
+    if (!found) throw new Error(`unknown payout ${id}`);
+    // Always lock the loan before its payouts, as authorizePayout does. The other order can deadlock with a second click.
+    await lockLoan(tx, found.loan_id);
+    const p = (await one<Payout>("SELECT * FROM payouts WHERE id=$1 FOR UPDATE", [id], tx))!;
     if (p.status === r.status && p.status !== "pending") return p.status; // a repeated message changes nothing
 
     const problem = r.id !== id || !D(r.amount).eq(p.amount) ? `the provider reports ${peso(r.amount)} instead of ${peso(p.amount)}`

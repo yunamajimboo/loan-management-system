@@ -19,14 +19,18 @@ function sign(timestamp: string, body: string) {
   return createHmac("sha256", "mock-webhook:" + process.env.DATA_ENCRYPTION_KEY).update(`${timestamp}.${body}`).digest();
 }
 
+const record = (tx: Tx, kind: string, amount: string, balance: string, reference: string | null = null) =>
+  tx.query("INSERT INTO mock_provider_transactions (kind, amount, balance_after, reference) VALUES ($1,$2,$3,$4)", [kind, amount, balance, reference]);
+
 /** Take the money when a payout succeeds, or fail it when there is not enough. */
 async function settle(tx: Tx, id: string, wanted: "succeeded" | "failed"): Promise<Row> {
   const p = (await one<Row>("SELECT * FROM mock_provider_payouts WHERE id=$1 FOR UPDATE", [id], tx))!;
   if (p.status !== "pending") return p;
   let status = wanted, reason = wanted === "failed" ? "The simulated wallet refused the transfer" : null;
   if (wanted === "succeeded") {
-    const paid = await one("UPDATE mock_provider_account SET balance=balance-$1 WHERE balance >= $1 RETURNING 1", [p.amount], tx);
+    const paid = await one("UPDATE mock_provider_account SET balance=balance-$1 WHERE balance >= $1 RETURNING balance", [p.amount], tx);
     if (!paid) [status, reason] = ["failed", "Not enough simulated funds"];
+    else await record(tx, "payout", D(p.amount).neg().toFixed(2), (paid as { balance: string }).balance, p.reference);
   }
   return (await one<Row>("UPDATE mock_provider_payouts SET status=$2, failure_reason=$3, completed_at=now() WHERE id=$1 RETURNING *", [id, status, reason], tx))!;
 }
@@ -60,6 +64,9 @@ export const mockProvider: PayoutProvider = {
     return r ? fromRow(r) : null;
   },
   list: async () => (await many<Row>("SELECT * FROM mock_provider_payouts ORDER BY created_at")).map(fromRow),
+  transactions: (from, to) => many(
+    `SELECT at, kind, amount, balance_after AS "balanceAfter", reference FROM mock_provider_transactions
+     WHERE (at AT TIME ZONE 'Asia/Manila')::date BETWEEN $1 AND $2 ORDER BY id`, [from, to]),
 
   readWebhook(body, headers) {
     const timestamp = headers.get(TIMESTAMP) ?? "";
@@ -76,8 +83,11 @@ export const mockProvider: PayoutProvider = {
 
 export type MockResult = "success" | "pending" | "failed" | "no_reply";
 export const mockSettings = async () => (await one<{ balance: string; next_result: MockResult }>("SELECT * FROM mock_provider_account"))!;
-export const setMockSettings = (tx: Tx, balance: string, next: MockResult) =>
-  tx.query("UPDATE mock_provider_account SET balance=$1, next_result=$2", [balance, next]);
+export async function setMockSettings(tx: Tx, balance: string, next: MockResult) {
+  const before = (await one<{ balance: string }>("SELECT balance FROM mock_provider_account FOR UPDATE", [], tx))!.balance;
+  await tx.query("UPDATE mock_provider_account SET balance=$1, next_result=$2", [balance, next]);
+  if (!D(before).eq(balance)) await record(tx, "adjustment", D(balance).minus(before).toFixed(2), balance);
+}
 export const pendingMockPayouts = () =>
   many<Row>("SELECT * FROM mock_provider_payouts WHERE status='pending' ORDER BY created_at");
 

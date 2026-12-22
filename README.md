@@ -4,21 +4,34 @@ A web app where borrowers apply for loans and track repayments, and an administr
 
 **Status:** loans work from application to final repayment. Payouts use a simulated GCash provider and are labelled SIMULATED everywhere. No real money can move.
 
-## Run it on your computer
+## Try it on your computer
 
-You need Node.js 22 or newer and Docker.
+Install [Node.js 22 or newer](https://nodejs.org), [Git](https://git-scm.com) and [Docker Desktop](https://www.docker.com/products/docker-desktop/), and start Docker Desktop. Then run these one at a time:
 
 ```sh
+git clone https://github.com/yunamajimboo/loan-management-system.git
+cd loan-management-system
 npm install
-cp .env.example .env        # then set DATA_ENCRYPTION_KEY: openssl rand -base64 32
+docker compose up -d
+npm run setup
+npm run dev
+```
+
+`npm run setup` adds made-up borrowers and prints a sign-in password. Open http://localhost:3000 and sign in with it. Loans can be up to ₱100 to start with; change that under Loan terms.
+
+To keep daily checks, reminders and payout checks going, run `npm run worker` in a second terminal.
+
+To start over with an empty system, run `docker compose down -v`. **This deletes everything in the database.** Then repeat from `docker compose up -d`.
+
+### Start without the made-up borrowers
+
+Copy `.env.example` to `.env` and set `DATA_ENCRYPTION_KEY` to 32 random bytes in base64 (`openssl rand -base64 32`). Then:
+
+```sh
 docker compose up -d
 npm run db:migrate
 ADMIN_PASSWORD='choose-a-long-password' npm run admin:create -- you@example.com
-npm run dev                 # http://localhost:3000
-npm run worker              # in a second terminal: loan checks, payout checks and email
 ```
-
-To look around with fictional borrowers and simulated payouts, run `DEMO_PASSWORD='choose-a-long-password' npm run db:seed-demo` on an empty database, instead of `admin:create`. Sign in as `admin@example.com` or `ana@example.com`.
 
 ## How it is organised
 
@@ -27,6 +40,7 @@ To look around with fictional borrowers and simulated payouts, run `DEMO_PASSWOR
 | `src/lib/ledger.ts` | Interest, schedules, penalties and loan status. Pure code with no database access. |
 | `src/services/` | Everything that changes data. Each function checks permission and writes the audit trail. |
 | `src/providers/` | Payment providers. `types.ts` is what a real provider must implement; `mock.ts` is the simulated one. |
+| `src/reports/` | Report definitions and the Excel and PDF output. |
 | `src/app/` | Screens. `/my` is for borrowers, `/admin` for the administrator. |
 | `scripts/worker.ts` | Daily loan check and payout reconciliation (Philippine time), unfinished payout checks and email. |
 | `db/migrations/` | Database schema. Add a new numbered file for each change. |
@@ -56,7 +70,9 @@ The test database is wiped on every run.
 
 ## Before using it for real
 
-- There is no email address confirmation or password reset yet.
+- There is no email address confirmation, password reset or two-step sign-in yet. Add two-step sign-in for administrators before real payouts.
+- Put the app behind a proxy or host that limits requests per visitor. The app limits sign-in attempts per account, but not new registrations.
+- Give the app a database account that does not own the tables, so it cannot switch off the audit trail's protection.
 - Email needs `SMTP_URL`. SMS needs a gateway, which is not connected.
 - Use HTTPS, set `APP_URL` to the `https://` address, and back up both the database and `DATA_ENCRYPTION_KEY`.
 - Check licensing and the current interest and penalty caps with the SEC or a lawyer.

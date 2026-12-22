@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { inTx, many, one, pool } from "../src/lib/db";
+import { UserError } from "../src/lib/errors";
 import { today } from "../src/lib/dates";
 import { finishMockPayout, mockProvider, mockWebhook, type MockResult } from "../src/providers/mock";
 import type { PayoutProvider } from "../src/providers/types";
@@ -18,13 +19,16 @@ beforeAll(async () => {
   ana = { id: await registerBorrower({ email: "ana@example.com", fullName: "Ana", mobile: "09000000000", password: "x".repeat(12) }), role: "borrower", email: "" };
 });
 afterAll(() => pool().end());
-beforeEach(async () => {
-  await set("success", 1000);
+async function newLoan() {
   const p = (await listProducts(true))[0]!;
   appId = (await submitApplication(ana, { email: "ana@example.com", fullName: "Ana", mobile: "09000000000", gcash: "09000000000", address: "x",
     productId: p.id, amount: "50", purpose: "x", installments: 4 })).id;
   await startReview(admin, appId);
   loanId = await approveApplication(admin, appId, { amount: "50", installments: 4 });
+}
+beforeEach(async () => {
+  await set("success", 1000);
+  await newLoan();
 });
 
 const set = (next: MockResult, balance: number) => pool().query("UPDATE mock_provider_account SET next_result=$1, balance=$2", [next, balance]);
@@ -60,6 +64,21 @@ it("sends money once when authorised several times at the same moment", async ()
   expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(1);
   expect(await payouts()).toHaveLength(1);
   expect(await balance()).toBe(950);
+});
+
+it("never deadlocks when authorising, confirming and cancelling collide", async () => {
+  for (let round = 0; round < 20; round++) {
+    await newLoan();
+    await confirm();
+    const before = await balance();
+    const r = await Promise.allSettled([
+      authorizePayout(admin, loanId), cancelApplication(ana, appId), authorizePayout(admin, loanId), confirm(), authorizePayout(admin, loanId), cancelApplication(ana, appId),
+    ]);
+    for (const x of r) if (x.status === "rejected") expect(x.reason).toBeInstanceOf(UserError);
+    const sent = (await loan())!.status === "active";
+    expect((await loan())!.status).toBe(sent ? "active" : "cancelled");
+    expect(await balance()).toBe(before - (sent ? 50 : 0));
+  }
 });
 
 it("keeps a pending payout undisbursed until the provider's genuine message", async () => {

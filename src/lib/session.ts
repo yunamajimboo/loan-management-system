@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { actorForToken, SESSION_DAYS, type Actor } from "../services/accounts";
+import { actorForToken, SESSION_HOURS, type Actor } from "../services/accounts";
 
 const COOKIE = "session";
 
@@ -25,7 +25,7 @@ export const homeFor = (role: Actor["role"]) => (role === "admin" ? "/admin" : "
 
 export async function setSessionCookie(token: string) {
   (await cookies()).set(COOKIE, token, {
-    httpOnly: true, sameSite: "lax", path: "/", maxAge: SESSION_DAYS * 86_400,
+    httpOnly: true, sameSite: "lax", path: "/", maxAge: SESSION_HOURS.borrower * 3600,
     secure: process.env.APP_URL?.startsWith("https://") ?? process.env.NODE_ENV === "production",
   });
 }

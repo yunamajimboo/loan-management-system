@@ -62,9 +62,11 @@ export async function syncLoan(tx: Tx, loan: Loan, asOf: string): Promise<Ledger
 
 /** Start repayment. Called only once a payout is confirmed as successful, never when it is merely requested. */
 export async function activateLoan(tx: Tx, payoutId: string, disbursedOn: string, asOf = today()) {
-  const payout = await one<{ loan_id: string; status: string; amount: string; simulated: boolean }>("SELECT * FROM payouts WHERE id=$1 FOR UPDATE", [payoutId], tx);
-  if (payout?.status !== "succeeded") throw new Error("the payout is not confirmed");
-  const loan = await lockLoan(tx, payout.loan_id);
+  const target = await one<{ loan_id: string }>("SELECT loan_id FROM payouts WHERE id=$1", [payoutId], tx);
+  if (!target) throw new Error("payout not found");
+  const loan = await lockLoan(tx, target.loan_id);
+  const payout = (await one<{ status: string; amount: string; simulated: boolean }>("SELECT * FROM payouts WHERE id=$1 FOR UPDATE", [payoutId], tx))!;
+  if (payout.status !== "succeeded") throw new Error("the payout is not confirmed");
   if (loan.status !== "awaiting_payout") throw new Error("the loan is not awaiting a payout");
   if (disbursedOn > asOf) throw new Error("the payout date is in the future");
   const activated: Loan = { ...loan, status: "active", disbursed_on: disbursedOn };
@@ -125,5 +127,6 @@ export async function runDailyCheck(asOf = today()): Promise<{ checked: number; 
       console.error("daily check failed for loan", id, e);
     }
   }
+  if (!failed) await one("INSERT INTO job_runs (job, day) VALUES ('daily_check', $1) ON CONFLICT (job) DO UPDATE SET day=EXCLUDED.day, at=now()", [asOf]);
   return { checked: loans.length, failed };
 }

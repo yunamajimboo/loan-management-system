@@ -8,6 +8,8 @@ export type ProviderPayout = {
   completedAt?: Date;
 };
 
+export type ProviderTransaction = { at: Date; kind: string; /** Negative when money leaves the account. */ amount: string; balanceAfter: string; reference: string | null };
+
 /**
  * What the loan system needs from a payment provider. A real provider is added by implementing this,
  * without touching loan logic.
@@ -23,6 +25,8 @@ export interface PayoutProvider {
   /** The provider's record, or null if it never received this id. */
   find(id: string): Promise<ProviderPayout | null>;
   list(): Promise<ProviderPayout[]>;
+  /** Movements on the funding account between two Philippine dates, oldest first. */
+  transactions(from: string, to: string): Promise<ProviderTransaction[]>;
   /** Returns the payout id a genuine message is about, or null if the message is not genuine. */
   readWebhook(body: string, headers: Headers): string | null;
 }

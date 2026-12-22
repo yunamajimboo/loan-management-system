@@ -6,8 +6,8 @@ import { unreadCount } from "@/services/notifications";
 import { NavLink } from "./nav-link";
 
 const LINKS: Record<Actor["role"], [string, string][]> = {
-  admin: [["/admin", "Overview"], ["/admin/applications", "Applications"], ["/admin/loans", "Loans"], ["/admin/payouts", "Payouts"], ["/admin/repayments", "Repayments"],
-    ["/admin/borrowers", "Borrowers"], ["/admin/products", "Loan terms"], ["/admin/audit", "Audit trail"]],
+  admin: [["/admin", "Dashboard"], ["/admin/applications", "Applications"], ["/admin/loans", "Loans"], ["/admin/payouts", "Payouts"], ["/admin/repayments", "Repayments"],
+    ["/admin/borrowers", "Borrowers"], ["/admin/products", "Loan terms"], ["/admin/reports", "Reports"], ["/admin/audit", "Audit trail"]],
   borrower: [["/my", "My loans"], ["/my/apply", "Apply"], ["/my/profile", "My information"]],
 };
 

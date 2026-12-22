@@ -41,9 +41,9 @@ export async function submitApplication(actor: Actor, input: z.infer<typeof appl
   });
 }
 
-async function lock(tx: Tx, id: string, allowed: string[]): Promise<Application> {
+async function lock(tx: Tx, id: string, allowed: string[], actor: Actor): Promise<Application> {
   const a = await one<Application>("SELECT * FROM applications WHERE id=$1 FOR UPDATE", [id], tx);
-  if (!a) throw new UserError("Application not found.");
+  if (!a || (actor.role !== "admin" && a.borrower_id !== actor.id)) throw new UserError("Application not found.");
   if (!allowed.includes(a.status)) throw new UserError(`This cannot be done while the application is ${a.status.replace("_", " ")}.`);
   return a;
 }
@@ -51,7 +51,7 @@ async function lock(tx: Tx, id: string, allowed: string[]): Promise<Application>
 export async function startReview(actor: Actor, id: string) {
   requireAdmin(actor);
   await inTx(async (tx) => {
-    const a = await lock(tx, id, ["pending"]);
+    const a = await lock(tx, id, ["pending"], actor);
     await tx.query("UPDATE applications SET status='under_review' WHERE id=$1", [id]);
     await audit(tx, actor.id, "application.review_started", "application", id, { status: a.status }, { status: "under_review" });
   });
@@ -61,7 +61,7 @@ export async function startReview(actor: Actor, id: string) {
 export async function approveApplication(actor: Actor, id: string, input: z.infer<typeof approvalInput>): Promise<string> {
   requireAdmin(actor);
   return inTx(async (tx) => {
-    const a = await lock(tx, id, ["under_review"]);
+    const a = await lock(tx, id, ["under_review"], actor);
     if (D(input.amount).gt(a.amount)) throw new UserError("The approved amount cannot be more than the borrower asked for.");
     const p = (await one<Product>("SELECT * FROM loan_products WHERE id=$1 FOR SHARE", [a.product_id], tx))!;
     checkLimits(p, input.amount, input.installments);
@@ -80,7 +80,7 @@ export async function approveApplication(actor: Actor, id: string, input: z.infe
 export async function rejectApplication(actor: Actor, id: string, reason: string) {
   requireAdmin(actor);
   await inTx(async (tx) => {
-    const a = await lock(tx, id, ["under_review"]);
+    const a = await lock(tx, id, ["under_review"], actor);
     await tx.query("UPDATE applications SET status='rejected', decision_reason=$2, decided_by=$3, decided_at=now() WHERE id=$1", [id, reason, actor.id]);
     await audit(tx, actor.id, "application.rejected", "application", id, { status: a.status }, { status: "rejected", reason });
     await notify(tx, a.borrower_id, { type: "application_rejected", borrowerId: a.borrower_id, key: `application:${id}:decision`,
@@ -90,8 +90,9 @@ export async function rejectApplication(actor: Actor, id: string, reason: string
 
 export async function cancelApplication(actor: Actor, id: string) {
   await inTx(async (tx) => {
-    const a = await lock(tx, id, ["pending", "under_review", "approved"]);
-    if (actor.role !== "admin" && a.borrower_id !== actor.id) throw new UserError("Application not found.");
+    // The loan is locked before the application, the order used when a payout is confirmed, so the two cannot deadlock.
+    await tx.query("SELECT 1 FROM loans WHERE application_id=$1 FOR UPDATE", [id]);
+    const a = await lock(tx, id, ["pending", "under_review", "approved"], actor);
     if (a.status === "approved") {
       const loan = (await one<{ id: string }>("SELECT id FROM loans WHERE application_id=$1 FOR UPDATE", [id], tx))!;
       if (await one("SELECT 1 FROM payouts WHERE loan_id=$1 AND status <> 'failed'", [loan.id], tx)) {

@@ -6,7 +6,8 @@ import { profileInput, registerInput } from "../lib/validation";
 import type { z } from "zod";
 
 export type Actor = { id: string; role: "admin" | "borrower"; email: string };
-export const SESSION_DAYS = 7;
+/** Administrators can move money, so their sign-in ends sooner. */
+export const SESSION_HOURS: Record<Actor["role"], number> = { admin: 12, borrower: 7 * 24 };
 const MAX_FAILURES = 5;
 // Checked when no account matches, so response time does not reveal which emails exist.
 let dummyHash: Promise<string> | undefined;
@@ -37,20 +38,22 @@ export async function createAdmin(email: string, password: string): Promise<stri
 
 /** Returns a session token, or throws a message that does not say which part was wrong. */
 export async function signIn(email: string, password: string): Promise<{ token: string; role: Actor["role"] }> {
+  // Count this attempt before checking the password, so many guesses sent at once cannot slip past the limit.
+  const attempt = (await one<{ id: string }>("INSERT INTO login_failures (email) VALUES ($1) RETURNING id", [email]))!.id;
   const recent = await one<{ n: number }>("SELECT count(*)::int n FROM login_failures WHERE email=$1 AND at > now() - interval '15 minutes'", [email]);
-  if (recent!.n >= MAX_FAILURES) throw new UserError("Too many failed attempts. Try again in 15 minutes.");
+  if (recent!.n > MAX_FAILURES) {
+    await one("DELETE FROM login_failures WHERE id=$1", [attempt]);
+    throw new UserError("Too many failed attempts. Try again in 15 minutes.");
+  }
   const u = await one<{ id: string; role: Actor["role"]; status: string; password_hash: string }>("SELECT * FROM users WHERE email=$1", [email]);
   const ok = await verifyPassword(password, u?.password_hash ?? (await (dummyHash ??= hashPassword(newToken()))));
-  if (!u || !ok) {
-    await one("INSERT INTO login_failures (email) VALUES ($1)", [email]);
-    throw new UserError("The email or password is incorrect.");
-  }
+  if (!u || !ok) throw new UserError("The email or password is incorrect.");
   if (u.status !== "active") throw new UserError("This account is disabled. Contact the administrator.");
   const token = newToken();
   await inTx(async (tx) => {
-    await tx.query("DELETE FROM login_failures WHERE email=$1", [email]);
+    await tx.query("DELETE FROM login_failures WHERE email=$1 OR at < now() - interval '1 day'", [email]);
     await tx.query("DELETE FROM sessions WHERE expires_at < now()");
-    await tx.query("INSERT INTO sessions VALUES ($1,$2, now() + make_interval(days => $3))", [hashToken(token), u.id, SESSION_DAYS]);
+    await tx.query("INSERT INTO sessions VALUES ($1,$2, now() + make_interval(hours => $3))", [hashToken(token), u.id, SESSION_HOURS[u.role]]);
     await audit(tx, u.id, "account.signed_in", "user", u.id);
   });
   return { token, role: u.role };

@@ -68,3 +68,14 @@ input, select, textarea { font: inherit; color: inherit; padding: .55rem .65rem;
   main { padding: 1.1rem 1rem; } .facts div { grid-template-columns: 1fr; gap: 0; }
 }
 .gap { margin-top: 1rem; }
+:root { --series-1: #2a78d6; --series-2: #eb6834; }
+.split.wide { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .figures.todo { border-left: 4px solid var(--brand); }
+.chart { margin: 0; } .chart .plot { position: relative; } .chart svg { width: 100%; height: auto; display: block; } .chart text { font-size: 12px; fill: var(--muted); }
+.chart .grid { stroke: #edf0f3; } .chart .base { stroke: #8b98a6; } .chart .hit { fill: transparent; } .chart .hover { fill: #f0f4f7; } .chart g:focus { outline: none; } .chart g:focus-visible .hover { stroke: #e0a100; stroke-width: 2; }
+.chart details { margin-top: .5rem; font-size: .9rem; } .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 1rem; margin: 0 0 .5rem; padding: 0; font-size: .9rem; }
+.legend i, .tip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: .4rem; }
+.tip { position: absolute; top: 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; font-size: .85rem; display: grid; pointer-events: none; white-space: nowrap; box-shadow: 0 2px 8px #16263a22; }
+.bars { list-style: none; margin: 0; padding: 0; } .bars a { display: grid; grid-template-columns: 8rem 1fr 2rem; gap: .6rem; align-items: center; padding: .35rem 0; color: inherit; text-decoration: none; text-transform: capitalize; }
+.bars a:hover span { text-decoration: underline; } .bars i { height: 16px; } .bars i b { display: block; height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; } .bars strong { text-align: right; font-variant-numeric: tabular-nums; }
+.report-list { list-style: none; padding: 0; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; } .report-list li { display: grid; gap: .1rem; padding: .8rem 1.25rem; border-bottom: 1px solid #edf0f3; } .report-list li:last-child { border: 0; } .report-list a { font-weight: 600; } .report-list span { color: var(--muted); }
+@media (max-width: 900px) { .split.wide { grid-template-columns: minmax(0, 1fr); } }
